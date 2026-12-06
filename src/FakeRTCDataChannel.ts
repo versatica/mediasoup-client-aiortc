@@ -1,5 +1,5 @@
 import { Logger } from './Logger';
-import { Channel } from './Channel';
+import type { Channel } from './Channel';
 import { InvalidStateError } from './errors';
 
 const logger = new Logger('FakeRTCDataChannel');
@@ -204,7 +204,8 @@ export class FakeRTCDataChannel extends EventTarget implements RTCDataChannel {
 	}
 
 	get onbufferedamountlow():
-		((this: RTCDataChannel, ev: Event) => void) | null {
+		| ((this: RTCDataChannel, ev: Event) => void)
+		| null {
 		return this.#onbufferedamountlow;
 	}
 

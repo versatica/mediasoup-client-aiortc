@@ -23,6 +23,8 @@ concurrency:
   # Don't cancel an in-progress trigger if a new run lands in the same group.
   cancel-in-progress: false
 
+permissions: {}
+
 jobs:
   trigger:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}

@@ -2,14 +2,14 @@ import * as process from 'node:process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Duplex } from 'node:stream';
-import { spawn, execSync, ChildProcess } from 'node:child_process';
+import { spawn, execSync, type ChildProcess } from 'node:child_process';
 import { v4 as uuidv4 } from '@lukeed/uuid/secure';
 import type { HandlerFactory } from 'mediasoup-client/types';
 import { Logger } from './Logger';
 import { EnhancedEventEmitter } from './enhancedEvents';
 import { Channel } from './Channel';
 import * as media from './media';
-import { AiortcMediaStream } from './AiortcMediaStream';
+import type { AiortcMediaStream } from './AiortcMediaStream';
 import { Handler } from './Handler';
 
 // Whether the Python subprocess should log via PIPE to Node.js or directly to
