@@ -688,6 +688,22 @@ test(
 );
 
 test(
+	'transport.produceData() assigns consecutive stream ids',
+	async () => {
+		const dataProducer1 = await ctx.connectedSendTransport!.produceData();
+		const dataProducer2 = await ctx.connectedSendTransport!.produceData();
+
+		expect(dataProducer2.sctpStreamParameters.streamId).toBe(
+			dataProducer1.sctpStreamParameters.streamId + 1
+		);
+
+		dataProducer1.close();
+		dataProducer2.close();
+	},
+	TEST_TIMEOUT
+);
+
+test(
 	'transport.consumeData() succeeds',
 	async () => {
 		const dataConsumerRemoteParameters =

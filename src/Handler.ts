@@ -37,7 +37,6 @@ import { UnsupportedError } from './errors';
 const logger = new Logger('Handler');
 
 const NAME = 'Aiortc';
-const SCTP_NUM_STREAMS = { OS: 65535, MIS: 65535 };
 
 export class Handler
 	extends EnhancedEventEmitter<HandlerEvents>
@@ -711,7 +710,7 @@ export class Handler
 
 		// Increase next id.
 		this.#nextSendSctpStreamId =
-			++this.#nextSendSctpStreamId % SCTP_NUM_STREAMS.MIS;
+			++this.#nextSendSctpStreamId % (result.maxChannels ?? 65536);
 
 		// If this is the first DataChannel we need to create the SDP answer with
 		// m=application section.
