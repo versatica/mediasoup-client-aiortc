@@ -394,7 +394,8 @@ class Handler:
                 "readyState": dataChannel.readyState,
                 "bufferedAmount": dataChannel.bufferedAmount,
                 "bufferedAmountLowThreshold": dataChannel.bufferedAmountLowThreshold,
-                "maxMessageSize": RTCSctpTransport.getCapabilities().maxMessageSize
+                "maxMessageSize": RTCSctpTransport.getCapabilities().maxMessageSize,
+                "maxChannels": self._pc.sctp.maxChannels if self._pc.sctp else None
             }
 
         else:
