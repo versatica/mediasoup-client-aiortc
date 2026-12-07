@@ -694,7 +694,7 @@ test(
 		const dataProducer2 = await ctx.connectedSendTransport!.produceData();
 
 		expect(dataProducer2.sctpStreamParameters.streamId).toBe(
-			dataProducer1.sctpStreamParameters.streamId + 1
+			dataProducer1.sctpStreamParameters.streamId! + 1
 		);
 
 		dataProducer1.close();
