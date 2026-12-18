@@ -1,7 +1,7 @@
 const config = {
 	verbose: true,
 	testEnvironment: 'node',
-	testRegex: 'src/test/*.test.ts',
+	testRegex: 'src/test/test\\.ts$',
 	transform: {
 		// transpilation: true is needed to avoid warnigns. However we lose TS
 		// checks. We don't care since we have TS tasks for that.
