@@ -1,6 +1,9 @@
+/** @type {import('knip').KnipConfig} */
 const config = {
-	$schema: 'https://unpkg.com/knip@5/schema.json',
-	project: ['src/**/*.ts'],
+	$schema: 'https://unpkg.com/knip@6/schema.json',
+	// NOTE: The `!` suffix marks production files, so `knip --production`
+	// reports exports that are only used by tests.
+	project: ['src/**/*.ts!'],
 	ignoreDependencies: ['open-cli'],
 	typescript: {
 		config: ['tsconfig.json'],

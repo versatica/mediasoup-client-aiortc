@@ -1,8 +1,8 @@
-import { Device, types as mediasoupClientTypes } from 'mediasoup-client';
-import { createWorker } from '../';
-import { Worker } from '../Worker';
-import { AiortcMediaStreamTrack } from '../AiortcMediaStream';
-import * as fakeParameters from './fakeParameters';
+import { Device, type types as mediasoupClientTypes } from 'mediasoup-client';
+import { createWorker } from '../index.js';
+import type { Worker } from '../Worker.js';
+import type { AiortcMediaStreamTrack } from '../AiortcMediaStream.js';
+import * as fakeParameters from './fakeParameters.js';
 
 type TestContext = {
 	worker?: Worker;
@@ -101,6 +101,7 @@ beforeEach(async () => {
 
 	ctx.audioProducer = await ctx.connectedSendTransport.produce({
 		track: audioTrack,
+		zeroRtpOnPause: true,
 	});
 
 	const audioConsumerRemoteParameters =
@@ -312,9 +313,6 @@ test(
 		let connectEventNumTimesCalled = 0;
 		let produceEventNumTimesCalled = 0;
 
-		// Pause the audio track before creating its Producer.
-		audioTrack.enabled = false;
-
 		ctx.connectedSendTransport!.prependListener(
 			'connect',
 			() => ++connectEventNumTimesCalled
@@ -376,7 +374,7 @@ test(
 		expect(typeof rtcp).toBe('object');
 		expect(typeof rtcp!.cname).toBe('string');
 
-		expect(audioProducer.paused).toBe(true);
+		expect(audioProducer.paused).toBe(false);
 		expect(audioProducer.maxSpatialLayer).toBe(undefined);
 		expect(audioProducer.appData).toEqual({ foo: 'FOO' });
 

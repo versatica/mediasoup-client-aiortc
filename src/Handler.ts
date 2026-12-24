@@ -27,12 +27,12 @@ import type {
 } from 'mediasoup-client/types';
 import { RemoteSdp } from 'mediasoup-client/handlers/sdp/RemoteSdp';
 import { EnhancedEventEmitter } from 'mediasoup-client/enhancedEvents';
-import { Logger } from './Logger';
-import { Channel } from './Channel';
-import type { AiortcMediaStreamTrack } from './AiortcMediaStream';
-import { FakeRTCStatsReport } from './FakeRTCStatsReport';
-import { FakeRTCDataChannel } from './FakeRTCDataChannel';
-import { UnsupportedError } from './errors';
+import { Logger } from './Logger.js';
+import type { Channel } from './Channel.js';
+import type { AiortcMediaStreamTrack } from './AiortcMediaStream.js';
+import { FakeRTCStatsReport } from './FakeRTCStatsReport.js';
+import { FakeRTCDataChannel } from './FakeRTCDataChannel.js';
+import { UnsupportedError } from './errors.js';
 
 const logger = new Logger('Handler');
 
@@ -71,11 +71,19 @@ export class Handler
 	// Discovered max DataChannel message size.
 	#maxDataChannelMessageSize: number | undefined = undefined;
 
-	static createFactory(handlerId: string, channel: Channel): HandlerFactory {
+	static createFactory(
+		channel: Channel,
+		onNewHandler: (handler: Handler) => void
+	): HandlerFactory {
 		return {
 			name: NAME,
-			factory: (options: HandlerOptions): Handler =>
-				new Handler(options, handlerId, channel),
+			factory: (options: HandlerOptions): Handler => {
+				const handler = new Handler(options, uuidv4(), channel);
+
+				onNewHandler(handler);
+
+				return handler;
+			},
 			getNativeRtpCapabilities: async (): Promise<RtpCapabilities> => {
 				logger.debug('getNativeRtpCapabilities()');
 
@@ -138,7 +146,7 @@ export class Handler
 		this.#getSendExtendedRtpCapabilities = getSendExtendedRtpCapabilities;
 
 		const options = {
-			rtcConfiguration: { iceServers },
+			rtcConfiguration: { iceServers: iceServers ?? [] },
 		};
 
 		// Notify the worker so it will create a handler.
@@ -164,7 +172,7 @@ export class Handler
 		return NAME;
 	}
 
-	override close(): void {
+	close(): void {
 		logger.debug('close()');
 
 		if (this.#closed) {
@@ -173,7 +181,7 @@ export class Handler
 
 		this.#closed = true;
 
-		// Deregister sending tracks events and emit 'ended' in remote tracks.
+		// Emit 'ended' in remote tracks.
 		for (const track of this.#mapLocalIdTracks.values()) {
 			if (track.data.remote) {
 				track.remoteStop();
@@ -190,9 +198,6 @@ export class Handler
 
 		// Tell the parent.
 		this.emit('@close');
-
-		// Invoke close() in EnhancedEventEmitter classes.
-		super.close();
 	}
 
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -226,6 +231,13 @@ export class Handler
 			track.id,
 			(track as AiortcMediaStreamTrack).data
 		);
+
+		if (!track.enabled) {
+			logger.warn(
+				'send() | track.enabled = false is not supported, ignoring it [track.id:%s]',
+				track.id
+			);
+		}
 
 		const localId = track.id;
 		const kind = track.kind;
@@ -358,28 +370,8 @@ export class Handler
 			answer
 		);
 
-		// Store the original track into our map and listen for events.
+		// Store the original track into our map.
 		this.#mapLocalIdTracks.set(localId, track as AiortcMediaStreamTrack);
-
-		track.addEventListener('@enabledchange', () => {
-			// Ensure we are still sending this track.
-			if (
-				this.#mapLocalIdTracks.get(localId) !== track ||
-				track.readyState === 'ended'
-			) {
-				return;
-			}
-
-			if (track.enabled) {
-				this.#channel.notify('handler.enableTrack', this.#internal, {
-					localId,
-				});
-			} else {
-				this.#channel.notify('handler.disableTrack', this.#internal, {
-					localId,
-				});
-			}
-		});
 
 		// Store the MID into the map.
 		this.#mapLocalIdMid.set(localId, mid);
@@ -395,7 +387,7 @@ export class Handler
 
 		logger.debug('stopSending() [localId:%s]', localId);
 
-		// Remove the original track from our map and its events.
+		// Remove the original track from our map.
 		const track = this.#mapLocalIdTracks.get(localId);
 
 		if (!track) {
@@ -471,6 +463,8 @@ export class Handler
 			direction: 'inactive',
 		});
 
+		this.#remoteSdp.pauseMediaSection(mid);
+
 		const offer = await this.#channel.request(
 			'handler.createOffer',
 			this.#internal
@@ -523,6 +517,8 @@ export class Handler
 			direction: 'sendonly',
 		});
 
+		this.#remoteSdp.resumeSendingMediaSection(mid);
+
 		const offer = await this.#channel.request(
 			'handler.createOffer',
 			this.#internal
@@ -542,7 +538,7 @@ export class Handler
 		const answer = { type: 'answer', sdp: this.#remoteSdp.getSdp() };
 
 		logger.debug(
-			'stopSending() | calling handler.setRemoteDescription() [answer:%o]',
+			'resumeSending() | calling handler.setRemoteDescription() [answer:%o]',
 			answer
 		);
 
@@ -573,6 +569,14 @@ export class Handler
 			);
 		}
 
+		if (!track.enabled) {
+			logger.warn(
+				'replaceTrack() | track.enabled = false is not supported, ignoring it [localId:%s, track.id:%s]',
+				localId,
+				track.id
+			);
+		}
+
 		const mid = this.#mapLocalIdMid.get(localId);
 
 		if (!mid) {
@@ -598,28 +602,8 @@ export class Handler
 			throw new TypeError('invalid track, missing data.player or data.remote');
 		}
 
-		// Store the new original track into our map and listen for events.
+		// Store the new original track into our map.
 		this.#mapLocalIdTracks.set(localId, track as AiortcMediaStreamTrack);
-
-		track.addEventListener('@enabledchange', () => {
-			// Ensure we are still sending this track.
-			if (
-				this.#mapLocalIdTracks.get(localId) !== track ||
-				track.readyState === 'ended'
-			) {
-				return;
-			}
-
-			if (track.enabled) {
-				this.#channel.notify('handler.enableTrack', this.#internal, {
-					localId,
-				});
-			} else {
-				this.#channel.notify('handler.disableTrack', this.#internal, {
-					localId,
-				});
-			}
-		});
 	}
 
 	async setMaxSpatialLayer(
@@ -1148,7 +1132,7 @@ export class Handler
 			}
 
 			logger.debug(
-				'receiveDataChannel() | calling handler.setRemoteDescription() [answer:%o]',
+				'receiveDataChannel() | calling handler.setLocalDescription() [answer:%o]',
 				answer
 			);
 

@@ -28,22 +28,22 @@ class Handler:
         self._handlerId = handlerId
         self._channel = channel
         self._pc = RTCPeerConnection(configuration or None)
-        # dictionary of sending transceivers indexed by localId
+        # Dictionary of sending transceivers indexed by localId.
         self._sendTransceivers = dict()  # type: Dict[str, RTCRtpTransceiver]
-        # dictionary of dataChannelds mapped by internal id
+        # Dictionary of dataChannels mapped by internal id.
         self._dataChannels = dict()  # type: Dict[str, RTCDataChannel]
-        # function returning a sending track given a player id and a kind
+        # Function returning a sending track given a player id and a kind.
         self._getTrack = getTrack
-        # function to store a receiving track
+        # Function to store a receiving track.
         self._addRemoteTrack = addRemoteTrack
-        # function returning a receiving track
+        # Function returning a receiving track.
         self._getRemoteTrack = getRemoteTrack
 
         @self._pc.on("track")  # type: ignore
         def on_track(track) -> None:
             Logger.debug(f"handler: ontrack [kind:{track.kind}, id:{track.id}]")
 
-            # store it
+            # Store it.
             self._addRemoteTrack(track)
 
         @self._pc.on("signalingstatechange")  # type: ignore
@@ -90,10 +90,16 @@ class Handler:
         )
 
     async def close(self) -> None:
-        # stop the periodic task
+        # Stop the periodic task.
         self._dataChannelsBufferedAmountTask.cancel()
 
-        # close peerconnection
+        # Detach sending tracks, otherwise aiortc stops them when closing the
+        # peerconnection.
+        # See: https://github.com/versatica/mediasoup-client-aiortc/issues/7
+        for transceiver in self._sendTransceivers.values():
+            transceiver.sender.replaceTrack(None)
+
+        # Close peerconnection.
         await self._pc.close()
 
     def dump(self) -> Any:
@@ -181,7 +187,7 @@ class Handler:
             if localId is None:
                 raise TypeError("missing data.localId")
 
-            # raise on purpose if the key is not found
+            # Raise on purpose if the key is not found.
             transceiver = self._sendTransceivers[localId]
             return transceiver.mid
 
@@ -195,12 +201,12 @@ class Handler:
             playerId = data.get("playerId")
             recvTrackId = data.get("recvTrackId")
 
-            # sending a track got from a MediaPlayer
+            # Sending a track got from a MediaPlayer.
             if playerId:
                 track = self._getTrack(playerId, kind)
                 transceiver = self._pc.addTransceiver(track)
 
-            # sending a track which is a remote/receiving track
+            # Sending a track which is a remote/receiving track.
             elif recvTrackId:
                 track = self._getRemoteTrack(recvTrackId, kind)
                 transceiver = self._pc.addTransceiver(track)
@@ -208,7 +214,7 @@ class Handler:
             else:
                 raise TypeError("missing data.playerId or data.recvTrackId")
 
-            # store transceiver in the dictionary
+            # Store transceiver in the dictionary.
             self._sendTransceivers[localId] = transceiver
 
         elif request.method == "handler.removeTrack":
@@ -221,7 +227,7 @@ class Handler:
             transceiver.direction = "inactive"
             transceiver.sender.replaceTrack(None)
 
-            # NOTE: do not remove transceiver from the self._sendTransceivers
+            # NOTE: Do not remove transceiver from the self._sendTransceivers
             # dictionary on purpose.
 
         elif request.method == "handler.replaceTrack":
@@ -235,11 +241,11 @@ class Handler:
             recvTrackId = data.get("recvTrackId")
             transceiver = self._sendTransceivers[localId]
 
-            # sending a track got from a MediaPlayer
+            # Sending a track got from a MediaPlayer.
             if playerId:
                 track = self._getTrack(playerId, kind)
 
-            # sending a track which is a remote/receiving track
+            # Sending a track which is a remote/receiving track.
             elif recvTrackId:
                 track = self._getRemoteTrack(recvTrackId, kind)
 
@@ -258,7 +264,7 @@ class Handler:
             if direction is None:
                 raise TypeError("missing data.direction")
 
-            # let's look for the given localId in our custom self._sendTransceivers
+            # Let's look for the given localId in our custom self._sendTransceivers
             # (indexed by localId) and, if not found, let's assume this is a
             # receive transceiver so match by MID (which has same value as the
             # Consumer's localId).
@@ -349,7 +355,7 @@ class Handler:
                 protocol=protocol
             )
 
-            # store datachannel in the dictionary
+            # Store datachannel in the dictionary.
             self._dataChannels[dataChannelId] = dataChannel
 
             @dataChannel.on("open")  # type: ignore
@@ -377,7 +383,7 @@ class Handler:
                 if isinstance(message, bytes):
                     message_bytes = base64.b64encode(message)
                     await self._channel.notify(
-                        dataChannelId, "binary", str(message_bytes))
+                        dataChannelId, "binary", message_bytes.decode("ascii"))
 
             @dataChannel.on("bufferedamountlow")  # type: ignore
             async def on_bufferedamountlow() -> None:
@@ -390,7 +396,7 @@ class Handler:
                 "maxRetransmits": dataChannel.maxRetransmits,
                 "label": dataChannel.label,
                 "protocol": dataChannel.protocol,
-                # status fields
+                # Status fields.
                 "readyState": dataChannel.readyState,
                 "bufferedAmount": dataChannel.bufferedAmount,
                 "bufferedAmountLowThreshold": dataChannel.bufferedAmountLowThreshold,
@@ -402,13 +408,7 @@ class Handler:
             raise TypeError("unknown request method")
 
     async def processNotification(self, notification: Notification) -> None:
-        if notification.event == "enableTrack":
-            Logger.warning("handler: enabling track not implemented")
-
-        elif notification.event == "disableTrack":
-            Logger.warning("handler: disabling track not implemented")
-
-        elif notification.event == "datachannel.send":
+        if notification.event == "datachannel.send":
             internal = notification.internal
             dataChannelId = internal.get("dataChannelId")
             if dataChannelId is None:
@@ -418,7 +418,7 @@ class Handler:
             dataChannel = self._dataChannels[dataChannelId]
             dataChannel.send(data)
 
-            # Good moment to update bufferedAmount in Node.js side
+            # Good moment to update bufferedAmount in Node.js side.
             await self._channel.notify(
                 dataChannelId, "bufferedamount", dataChannel.bufferedAmount
             )
@@ -433,7 +433,7 @@ class Handler:
             dataChannel = self._dataChannels[dataChannelId]
             dataChannel.send(base64.b64decode(data))
 
-            # Good moment to update bufferedAmount in Node.js side
+            # Good moment to update bufferedAmount in Node.js side.
             await self._channel.notify(
                 dataChannelId, "bufferedamount", dataChannel.bufferedAmount
             )
@@ -471,7 +471,7 @@ class Handler:
             raise TypeError("unknown notification event")
 
     """
-    Helper functions
+    Helper functions.
     """
 
     def _getTransceiverByMid(self, mid: str) -> Optional[RTCRtpTransceiver]:
@@ -481,15 +481,15 @@ class Handler:
 
     def _serializeInboundStats(self, stats: RTCStatsReport) -> Dict[str, Any]:
         return {
-            # RTCStats
+            # RTCStats.
             "timestamp": stats.timestamp.timestamp(),  # type: ignore[attr-defined]
-            "type": stats["type"],  # type: ignore[attr-defined]
+            "type": stats.type,  # type: ignore[attr-defined]
             "id": stats.id,  # type: ignore[attr-defined]
-            # RTCStreamStats
+            # RTCStreamStats.
             "ssrc": stats.ssrc,  # type: ignore[attr-defined]
             "kind": stats.kind,  # type: ignore[attr-defined]
             "transportId": stats.transportId,  # type: ignore[attr-defined]
-            # RTCReceivedRtpStreamStats
+            # RTCReceivedRtpStreamStats.
             "packetsReceived": stats.packetsReceived,  # type: ignore[attr-defined]
             "packetsLost": stats.packetsLost,  # type: ignore[attr-defined]
             "jitter": stats.jitter  # type: ignore[attr-defined]
@@ -497,64 +497,64 @@ class Handler:
 
     def _serializeOutboundStats(self, stats: RTCStatsReport) -> Dict[str, Any]:
         return {
-            # RTCStats
+            # RTCStats.
             "timestamp": stats.timestamp.timestamp(),  # type: ignore[attr-defined]
             "type": stats.type,  # type: ignore[attr-defined]
             "id": stats.id,  # type: ignore[attr-defined]
-            # RTCStreamStats
+            # RTCStreamStats.
             "ssrc": stats.ssrc,  # type: ignore[attr-defined]
             "kind": stats.kind,  # type: ignore[attr-defined]
             "transportId": stats.transportId,  # type: ignore[attr-defined]
-            # RTCSentRtpStreamStats
+            # RTCSentRtpStreamStats.
             "packetsSent": stats.packetsSent,  # type: ignore[attr-defined]
             "bytesSent": stats.bytesSent,  # type: ignore[attr-defined]
-            # RTCOutboundRtpStreamStats
+            # RTCOutboundRtpStreamStats.
             "trackId": stats.trackId  # type: ignore[attr-defined]
         }
 
     def _serializeRemoteInboundStats(self, stats: RTCStatsReport) -> Dict[str, Any]:
         return {
-            # RTCStats
+            # RTCStats.
             "timestamp": stats.timestamp.timestamp(),  # type: ignore[attr-defined]
             "type": stats.type,  # type: ignore[attr-defined]
             "id": stats.id,  # type: ignore[attr-defined]
-            # RTCStreamStats
+            # RTCStreamStats.
             "ssrc": stats.ssrc,  # type: ignore[attr-defined]
             "kind": stats.kind,  # type: ignore[attr-defined]
             "transportId": stats.transportId,  # type: ignore[attr-defined]
-            # RTCReceivedRtpStreamStats
+            # RTCReceivedRtpStreamStats.
             "packetsReceived": stats.packetsReceived,  # type: ignore[attr-defined]
             "packetsLost": stats.packetsLost,  # type: ignore[attr-defined]
             "jitter": stats.jitter,  # type: ignore[attr-defined]
-            # RTCRemoteInboundRtpStreamStats
+            # RTCRemoteInboundRtpStreamStats.
             "roundTripTime": stats.roundTripTime,  # type: ignore[attr-defined]
             "fractionLost": stats.fractionLost  # type: ignore[attr-defined]
         }
 
     def _serializeRemoteOutboundStats(self, stats: RTCStatsReport) -> Dict[str, Any]:
         return {
-            # RTCStats
+            # RTCStats.
             "timestamp": stats.timestamp.timestamp(),  # type: ignore[attr-defined]
             "type": stats.type,  # type: ignore[attr-defined]
             "id": stats.id,  # type: ignore[attr-defined]
-            # RTCStreamStats
+            # RTCStreamStats.
             "ssrc": stats.ssrc,  # type: ignore[attr-defined]
             "kind": stats.kind,  # type: ignore[attr-defined]
             "transportId": stats.transportId,  # type: ignore[attr-defined]
-            # RTCSentRtpStreamStats
+            # RTCSentRtpStreamStats.
             "packetsSent": stats.packetsSent,  # type: ignore[attr-defined]
             "bytesSent": stats.bytesSent,  # type: ignore[attr-defined]
-            # RTCRemoteOutboundRtpStreamStats
+            # RTCRemoteOutboundRtpStreamStats.
             "remoteTimestamp": stats.remoteTimestamp.timestamp()  # type: ignore[attr-defined]
         }
 
     def _serializeTransportStats(self, stats: RTCStatsReport) -> Dict[str, Any]:
         return {
-            # RTCStats
+            # RTCStats.
             "timestamp": stats.timestamp.timestamp(),  # type: ignore[attr-defined]
             "type": stats.type,  # type: ignore[attr-defined]
             "id": stats.id,  # type: ignore[attr-defined]
-            # RTCTransportStats
+            # RTCTransportStats.
             "packetsSent": stats.packetsSent,  # type: ignore[attr-defined]
             "packetsReceived": stats.packetsReceived,  # type: ignore[attr-defined]
             "bytesSent": stats.bytesSent,  # type: ignore[attr-defined]

@@ -3,7 +3,8 @@ import json
 import socket
 import pynetstring
 from asyncio import StreamReader, StreamWriter
-from typing import Any, Dict, Optional
+from collections import deque
+from typing import Any, Deque, Dict, Optional
 
 from logger import Logger
 
@@ -29,7 +30,7 @@ def object_from_string(message_str) -> Optional[Dict[str, Any]]:
 
 
 """
-Channel class
+Channel class.
 """
 
 
@@ -39,6 +40,7 @@ class Channel:
         self._reader: Optional[StreamReader] = None
         self._writer: Optional[StreamWriter] = None
         self._nsDecoder = pynetstring.Decoder()
+        self._pendingReceivedMessages: Deque[bytes] = deque()
         self._connected = False
 
     async def _connect(self) -> None:
@@ -46,7 +48,7 @@ class Channel:
             return
 
         """
-        Create the sender and receivers
+        Create the sender and receivers.
         """
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM, 0, self._fd)
 
@@ -62,21 +64,25 @@ class Channel:
     async def receive(self) -> Optional[Dict[str, Any]]:
         await self._connect()
 
-        try:
-            # retrieve chunks of 50 bytes
-            data = await self._reader.read(50)
-            if len(data) == 0:
-                Logger.debug("channel: socket closed, exiting")
-                raise Exception("socket closed")
+        if not self._pendingReceivedMessages:
+            try:
+                # Retrieve chunks of 50 bytes.
+                data = await self._reader.read(50)
+                if len(data) == 0:
+                    Logger.debug("channel: socket closed, exiting")
+                    raise Exception("socket closed")
 
-            decoded_list = self._nsDecoder.feed(data)
-            for item in decoded_list:
-                return object_from_string(item.decode("utf8"))
+                self._pendingReceivedMessages.extend(self._nsDecoder.feed(data))
 
-        except asyncio.IncompleteReadError:
-            pass
+            except asyncio.IncompleteReadError:
+                pass
 
-        return None
+        if not self._pendingReceivedMessages:
+            return None
+
+        return object_from_string(
+            self._pendingReceivedMessages.popleft().decode("utf8")
+        )
 
     async def send(self, descr) -> None:
         await self._connect()
@@ -105,7 +111,7 @@ class Channel:
 
 
 """
-Request class
+Request class.
 """
 
 
@@ -145,7 +151,7 @@ class Request:
 
 
 """
-Notification class
+Notification class.
 """
 
 

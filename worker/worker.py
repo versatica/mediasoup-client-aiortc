@@ -9,7 +9,7 @@ from channel import Request, Notification, Channel
 from handler import Handler
 from logger import Logger
 
-# File descriptor to communicate with the Node.js process
+# File descriptor to communicate with the Node.js process.
 CHANNEL_FD = 3
 
 
@@ -21,7 +21,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     """
-    Argument handling
+    Argument handling.
     """
     if args.logLevel and args.logLevel != "none":
         Logger.setLogLevel(args.logLevel)
@@ -29,20 +29,20 @@ if __name__ == "__main__":
     Logger.debug("worker: starting mediasoup-client aiortc worker")
 
     """
-    Initialization
+    Initialization.
     """
-    # dictionary of players indexed by id
+    # Dictionary of players indexed by id.
     players: Dict[str, MediaPlayer] = ({})
-    # dictionary of handlers indexed by id
+    # Dictionary of handlers indexed by id.
     handlers: Dict[str, Handler] = ({})
-    # dictionary of receiving tracks indexed by id
+    # Dictionary of receiving tracks indexed by id.
     recvTracks = dict()  # type: Dict[str, MediaStreamTrack]
 
-    # get/create event loop
+    # Get/create event loop.
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
-    # create channel
+    # Create channel.
     channel = Channel(CHANNEL_FD)
 
     def getTrack(playerId: str, kind: str) -> MediaStreamTrack:
@@ -111,7 +111,7 @@ if __name__ == "__main__":
                 decode=data["decode"] if "decode" in data else True
             )
 
-            # store the player in the map
+            # Store the player in the map.
             players[playerId] = player
 
             result = {}
@@ -134,7 +134,7 @@ if __name__ == "__main__":
             handlerId = internal["handlerId"]
             data = request.data
 
-            # use RTCConfiguration if given
+            # Use RTCConfiguration if given.
             jsonRtcConfiguration = data.get("rtcConfiguration")
             rtcConfiguration = None
 
@@ -223,7 +223,7 @@ if __name__ == "__main__":
     async def run(channel: Channel) -> None:
         Logger.debug("worker: run()")
 
-        # tell the Node process that we are running
+        # Tell the Node process that we are running.
         await channel.notify(str(getpid()), "running")
 
         while True:
@@ -268,10 +268,10 @@ if __name__ == "__main__":
     async def shutdown() -> None:
         Logger.debug("worker: shutdown()")
 
-        # close channel
+        # Close channel.
         await channel.close()
 
-        # close all players
+        # Close all players.
         for player in players.values():
             if player.audio:
                 player.audio.stop()
@@ -279,12 +279,12 @@ if __name__ == "__main__":
                 player.video.stop()
         players.clear()
 
-        # close all handlers
+        # Close all handlers.
         for handler in handlers.values():
             await handler.close()
         handlers.clear()
 
-        # stop the loop (just in case)
+        # Stop the loop (just in case).
         loop.stop()
 
         Logger.debug("worker: shutdown() done")
@@ -293,7 +293,7 @@ if __name__ == "__main__":
         loop.run_until_complete(
             run(channel)
         )
-    # reached after calling channel closure
+    # Reached after calling channel closure.
     except RuntimeError:
         pass
     finally:

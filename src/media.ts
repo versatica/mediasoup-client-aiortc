@@ -1,9 +1,12 @@
 import * as os from 'node:os';
 import { v4 as uuidv4 } from '@lukeed/uuid/secure';
 import { FakeMediaStreamTrack } from 'fake-mediastreamtrack';
-import { Channel } from './Channel';
-import { AiortcMediaStream, AiortcMediaStreamTrack } from './AiortcMediaStream';
-import { clone } from './utils';
+import type { Channel } from './Channel.js';
+import {
+	AiortcMediaStream,
+	type AiortcMediaStreamTrack,
+} from './AiortcMediaStream.js';
+import { clone } from './utils.js';
 
 export type AiortcMediaStreamConstraints = {
 	audio?: AiortcMediaTrackConstraints | boolean;
@@ -67,11 +70,10 @@ export async function getUserMedia(
 				audioPlayerOptions = {
 					source: 'device',
 					file:
-						(audio.device ?? os.platform() === 'darwin') ? 'none:0' : 'hw:0',
+						audio.device ?? (os.platform() === 'darwin' ? 'none:0' : 'hw:0'),
 					format:
-						(audio.format ?? os.platform() === 'darwin')
-							? 'avfoundation'
-							: 'alsa',
+						audio.format ??
+						(os.platform() === 'darwin' ? 'avfoundation' : 'alsa'),
 					options: audio.options,
 					timeout: audio.timeout,
 					loop: audio.loop,
@@ -135,13 +137,11 @@ export async function getUserMedia(
 				videoPlayerOptions = {
 					source: 'device',
 					file:
-						(video.device ?? os.platform() === 'darwin')
-							? 'default:none'
-							: '/dev/video0',
+						video.device ??
+						(os.platform() === 'darwin' ? 'default:none' : '/dev/video0'),
 					format:
-						(video.format ?? os.platform() === 'darwin')
-							? 'avfoundation'
-							: 'v4l2',
+						video.format ??
+						(os.platform() === 'darwin' ? 'avfoundation' : 'v4l2'),
 					options: video.options ?? { framerate: '30', video_size: '640x480' },
 					timeout: video.timeout,
 					loop: video.loop,

@@ -1,23 +1,20 @@
 import * as process from 'node:process';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { spawn, execSync, type ChildProcess } from 'node:child_process';
-import { v4 as uuidv4 } from '@lukeed/uuid/secure';
 import type { HandlerFactory } from 'mediasoup-client/types';
-import { Logger } from './Logger';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { Channel } from './Channel';
-import * as media from './media';
-import type { AiortcMediaStream } from './AiortcMediaStream';
-import { Handler } from './Handler';
+import { Logger } from './Logger.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { Channel } from './Channel.js';
+import * as media from './media.js';
+import type { AiortcMediaStream } from './AiortcMediaStream.js';
+import { Handler } from './Handler.js';
 
 // Whether the Python subprocess should log via PIPE to Node.js or directly to
 // stdout and stderr.
 const PYTHON_LOG_VIA_PIPE = process.env['PYTHON_LOG_TO_STDOUT'] !== 'true';
-const IS_WINDOWS = os.platform() === 'win32';
 const PYTHON = getPython();
-const PIP_DEPS_DIR = path.join(__dirname, '..', 'worker', 'pip_deps');
+const PIP_DEPS_DIR = path.join(import.meta.dirname, '..', 'worker', 'pip_deps');
 
 const logger = new Logger('Worker');
 
@@ -64,7 +61,7 @@ export class Worker extends EnhancedEventEmitter<WorkerEvents> {
 
 		spawnArgs.push('-u'); // Unbuffered stdio.
 
-		spawnArgs.push(path.join(__dirname, '..', 'worker', 'worker.py'));
+		spawnArgs.push(path.join(import.meta.dirname, '..', 'worker', 'worker.py'));
 
 		if (logLevel) {
 			spawnArgs.push(`--logLevel=${logLevel}`);
@@ -87,9 +84,7 @@ export class Worker extends EnhancedEventEmitter<WorkerEvents> {
 				// installed PIP deps.
 				env: {
 					...process.env,
-					PYTHONPATH: IS_WINDOWS
-						? `${PIP_DEPS_DIR};${process.env['PYTHONPATH']}`
-						: `${PIP_DEPS_DIR}:${process.env['PYTHONPATH']}`,
+					PYTHONPATH: `${PIP_DEPS_DIR}:${process.env['PYTHONPATH']}`,
 				},
 				detached: false,
 				// fd 0 (stdin)   : Just ignore it.
@@ -268,7 +263,7 @@ export class Worker extends EnhancedEventEmitter<WorkerEvents> {
 	/**
 	 * Close the Worker.
 	 */
-	override close(): void {
+	close(): void {
 		if (this.#closed) {
 			return;
 		}
@@ -288,9 +283,6 @@ export class Worker extends EnhancedEventEmitter<WorkerEvents> {
 
 		// Close the Channel instance.
 		this.#channel.close();
-
-		// Invoke close() in EnhancedEventEmitter classes.
-		super.close();
 	}
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -317,10 +309,11 @@ export class Worker extends EnhancedEventEmitter<WorkerEvents> {
 	createHandlerFactory(): HandlerFactory {
 		logger.debug('createHandlerFactory()');
 
-		const handlerId: string = uuidv4();
-		const channel: Channel = this.#channel;
+		return Handler.createFactory(this.#channel, handler => {
+			this.#handlers.add(handler);
 
-		return Handler.createFactory(handlerId, channel);
+			handler.on('@close', () => this.#handlers.delete(handler));
+		});
 	}
 }
 
