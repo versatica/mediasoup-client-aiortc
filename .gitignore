@@ -1,13 +1,15 @@
 ## Node.
 /node_modules
 /lib
-/coverage
 
-# Others.
-.mypy_cache
-.cache
-/worker/pip_deps/
-/worker/pip_dev_deps/
+## Python.
+/worker/pip_deps
+/worker/pip_dev_deps
 /worker/__pycache__
 /worker/build
 /worker/mediasoup_client_aiortc.egg-info
+/worker/.mypy_cache
+
+## Others.
+/coverage
+/.cache

@@ -1,10 +1,10 @@
-import { Logger } from './Logger';
-import { Worker, WorkerSettings, WorkerLogLevel } from './Worker';
-import { AiortcMediaStream } from './AiortcMediaStream';
-import {
+import { Logger } from './Logger.js';
+import { Worker, type WorkerSettings, type WorkerLogLevel } from './Worker.js';
+import { AiortcMediaStream } from './AiortcMediaStream.js';
+import type {
 	AiortcMediaStreamConstraints,
 	AiortcMediaTrackConstraints,
-} from './media';
+} from './media.js';
 
 const logger = new Logger();
 

@@ -4,7 +4,7 @@ export class FakeRTCStatsReport extends Map implements RTCStatsReport {
 	 * their values the corresponding RTCStats objects.
 	 */
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	constructor(data: { [key: string]: any }) {
+	constructor(data: Record<string, any>) {
 		super();
 
 		// Fill this map with the given data object.

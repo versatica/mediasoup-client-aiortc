@@ -153,11 +153,9 @@ const config = tsEslint.config(
 			'@typescript-eslint/no-unsafe-assignment': 0,
 			'@typescript-eslint/no-unsafe-call': 0,
 			'@typescript-eslint/no-unsafe-argument': 0,
-			'@typescript-eslint/consistent-indexed-object-style': 0,
 			'@typescript-eslint/no-empty-function': 0,
 			'@typescript-eslint/require-await': 0,
 			'@typescript-eslint/restrict-template-expressions': 0,
-			'@typescript-eslint/no-redundant-type-constituents': 0,
 		},
 	},
 	{

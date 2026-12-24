@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { EventEmitter } from 'node:events';
-import { Logger } from './Logger';
+import { Logger } from './Logger.js';
 
 const enhancedEventEmitterLogger = new Logger('EnhancedEventEmitter');
 
@@ -9,22 +9,20 @@ type Events = Record<string, any[]>;
 
 export class EnhancedEventEmitter<
 	E extends Events = Events,
+	BuiltInEvents extends Events = {
+		listenererror: [keyof E, Error];
+	},
+	E2 extends Events = E & BuiltInEvents,
 > extends EventEmitter {
 	constructor() {
 		super();
+
 		this.setMaxListeners(Infinity);
 	}
 
-	/**
-	 * Empties all stored event listeners.
-	 */
-	close(): void {
-		super.removeAllListeners();
-	}
-
-	override emit<K extends keyof E & string>(
+	override emit<K extends keyof E2 & string>(
 		eventName: K,
-		...args: E[K]
+		...args: E2[K]
 	): boolean {
 		return super.emit(eventName, ...args);
 	}
@@ -32,7 +30,7 @@ export class EnhancedEventEmitter<
 	/**
 	 * Special addition to the EventEmitter API.
 	 */
-	safeEmit<K extends keyof E & string>(eventName: K, ...args: E[K]): boolean {
+	safeEmit<K extends keyof E2 & string>(eventName: K, ...args: E2[K]): boolean {
 		try {
 			return super.emit(eventName, ...args);
 		} catch (error) {
@@ -52,70 +50,72 @@ export class EnhancedEventEmitter<
 		}
 	}
 
-	override on<K extends keyof E & string>(
+	override on<K extends keyof E2 & string>(
 		eventName: K,
-		listener: (...args: E[K]) => void
+		listener: (...args: E2[K]) => void
 	): this {
 		super.on(eventName, listener as (...args: any[]) => void);
 
 		return this;
 	}
 
-	override off<K extends keyof E & string>(
+	override off<K extends keyof E2 & string>(
 		eventName: K,
-		listener: (...args: E[K]) => void
+		listener: (...args: E2[K]) => void
 	): this {
 		super.off(eventName, listener as (...args: any[]) => void);
 
 		return this;
 	}
 
-	override addListener<K extends keyof E & string>(
+	override addListener<K extends keyof E2 & string>(
 		eventName: K,
-		listener: (...args: E[K]) => void
+		listener: (...args: E2[K]) => void
 	): this {
 		super.on(eventName, listener as (...args: any[]) => void);
 
 		return this;
 	}
 
-	override prependListener<K extends keyof E & string>(
+	override prependListener<K extends keyof E2 & string>(
 		eventName: K,
-		listener: (...args: E[K]) => void
+		listener: (...args: E2[K]) => void
 	): this {
 		super.prependListener(eventName, listener as (...args: any[]) => void);
 
 		return this;
 	}
 
-	override once<K extends keyof E & string>(
+	override once<K extends keyof E2 & string>(
 		eventName: K,
-		listener: (...args: E[K]) => void
+		listener: (...args: E2[K]) => void
 	): this {
 		super.once(eventName, listener as (...args: any[]) => void);
 
 		return this;
 	}
 
-	override prependOnceListener<K extends keyof E & string>(
+	override prependOnceListener<K extends keyof E2 & string>(
 		eventName: K,
-		listener: (...args: E[K]) => void
+		listener: (...args: E2[K]) => void
 	): this {
 		super.prependOnceListener(eventName, listener as (...args: any[]) => void);
 
 		return this;
 	}
 
-	override removeListener<K extends keyof E & string>(
+	override removeListener<K extends keyof E2 & string>(
 		eventName: K,
-		listener: (...args: E[K]) => void
+		listener: (...args: E2[K]) => void
 	): this {
 		super.off(eventName, listener as (...args: any[]) => void);
 
 		return this;
 	}
 
-	override removeAllListeners<K extends keyof E & string>(eventName?: K): this {
+	override removeAllListeners<K extends keyof E2 & string>(
+		eventName?: K
+	): this {
 		// NOTE: The parent only removes the listeners of all events if called
 		// without arguments, not if called with `undefined`.
 		if (eventName === undefined) {
@@ -127,17 +127,17 @@ export class EnhancedEventEmitter<
 		return this;
 	}
 
-	override listenerCount<K extends keyof E & string>(eventName: K): number {
+	override listenerCount<K extends keyof E2 & string>(eventName: K): number {
 		return super.listenerCount(eventName);
 	}
 
-	override listeners<K extends keyof E & string>(
+	override listeners<K extends keyof E2 & string>(
 		eventName: K
 	): ((...args: any[]) => void)[] {
 		return super.listeners(eventName);
 	}
 
-	override rawListeners<K extends keyof E & string>(
+	override rawListeners<K extends keyof E2 & string>(
 		eventName: K
 	): ((...args: any[]) => void)[] {
 		return super.rawListeners(eventName);

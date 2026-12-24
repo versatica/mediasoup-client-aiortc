@@ -1,11 +1,9 @@
-import process from 'node:process';
-import os from 'node:os';
-import fs from 'node:fs';
-import path from 'node:path';
+import * as process from 'node:process';
+import * as path from 'node:path';
+import * as fs from 'node:fs';
 import { execSync } from 'node:child_process';
 import pkg from './package.json' with { type: 'json' };
 
-const IS_WINDOWS = os.platform() === 'win32';
 // Main Git branch is 'v' concatenated with the major SEMVER number of the
 // "version" field in package.json.
 const MAIN_BRANCH = `v${pkg.version.split('.')[0]}`;
@@ -17,6 +15,7 @@ const PIP_DEV_DEPS_DIR = path.resolve('worker/pip_dev_deps');
 const ESLINT_PATHS = [
 	'eslint.config.mjs',
 	'jest.config.mjs',
+	'knip.config.mjs',
 	'npm-scripts.mjs',
 	'src',
 ];
@@ -31,9 +30,11 @@ const PRETTIER_PATHS = [
 	'README.md',
 	'eslint.config.mjs',
 	'jest.config.mjs',
+	'knip.config.mjs',
 	'npm-scripts.mjs',
 	'package.json',
 	'tsconfig.json',
+	'tsconfig.build.json',
 	'src',
 ];
 
@@ -42,11 +43,7 @@ const taskArgs = process.argv.slice(3).join(' ');
 
 // Set PYTHONPATH env since we use custom locations for locally installed PIP
 // deps.
-if (IS_WINDOWS) {
-	process.env.PYTHONPATH = `${PIP_DEPS_DIR};${PIP_DEV_DEPS_DIR};${process.env.PYTHONPATH}`;
-} else {
-	process.env.PYTHONPATH = `${PIP_DEPS_DIR}:${PIP_DEV_DEPS_DIR}:${process.env.PYTHONPATH}`;
-}
+process.env.PYTHONPATH = `${PIP_DEPS_DIR}:${PIP_DEV_DEPS_DIR}:${process.env.PYTHONPATH}`;
 
 void run();
 
@@ -115,29 +112,13 @@ async function run() {
 		}
 
 		case 'test': {
-			test();
+			test({ args: taskArgs });
 
 			break;
 		}
 
 		case 'coverage': {
 			coverageNode({ args: taskArgs });
-
-			break;
-		}
-
-		case 'docker:build': {
-			executeCmd(
-				'docker build -f Dockerfile --tag mediasoup-client-aiort/docker:latest .'
-			);
-
-			break;
-		}
-
-		case 'docker:run': {
-			executeInteractiveCmd(
-				'docker run --name=mediasoupClientAiortcDocker -it --rm --privileged --cap-add SYS_PTRACE -v "./:/mediasoup-client-aiortc" mediasoup-client-aiort/docker:latest'
-			);
 
 			break;
 		}
@@ -187,12 +168,12 @@ function getPython() {
 	return [python, pythonVersion];
 }
 
-function replacePythonVersion() {
-	logInfo('replacePythonVersion()');
+function replacePythonVersion({ version }) {
+	logInfo(`replacePythonVersion() [version:${version}]`);
 
 	const file = 'worker/setup.py';
 	const text = fs.readFileSync(file, { encoding: 'utf8' });
-	const result = text.replace(/version=".*"/g, `version="${pkg.version}"`);
+	const result = text.replace(/version=".*"/g, `version="${version}"`);
 
 	fs.writeFileSync(file, result, { encoding: 'utf8' });
 }
@@ -217,16 +198,19 @@ function buildTypescript({ force, args = '' }) {
 
 	deleteNodeLib();
 
-	// Generate .js CommonJS code and .d.ts TypeScript declaration files in lib/.
-	executeCmd(`tsc ${args}`);
+	// Type check everything, tests included, without generating anything.
+	executeCmd('tsc --noEmit');
+
+	// Generate .js ESM code and .d.ts TypeScript declaration files in lib/.
+	// NOTE: tsconfig.build.json excludes tests, so they don't end in lib/.
+	executeCmd(`tsc -p tsconfig.build.json ${args}`);
 }
 
 function watchTypescript({ args = '' } = {}) {
 	logInfo('watchTypescript()');
 
-	deleteNodeLib();
-
-	executeCmd(`tsc --watch ${args}`);
+	// Type check everything, tests included, without generating anything.
+	executeCmd(`tsc --watch --noEmit ${args}`);
 }
 
 function lintNode() {
@@ -250,6 +234,10 @@ function lintNode() {
 	executeCmd(`prettier --check ${prettierFiles}`);
 
 	executeCmd('knip --config knip.config.mjs --treat-config-hints-as-errors');
+	// NOTE: Exports only used by tests are reported in production mode.
+	executeCmd(
+		'knip --config knip.config.mjs --production --treat-config-hints-as-errors'
+	);
 }
 
 function lintPython() {
@@ -275,13 +263,17 @@ function formatNode() {
 function test({ args = '' } = {}) {
 	logInfo('test()');
 
-	executeCmd(`jest --silent false --detectOpenHandles ${args}`);
+	executeCmd(`jest --silent false --detectOpenHandles ${args}`, {
+		env: { NODE_OPTIONS: '--experimental-vm-modules' },
+	});
 }
 
 function coverageNode({ args = '' } = {}) {
 	logInfo('coverageNode()');
 
-	executeCmd(`jest --coverage ${args}`);
+	executeCmd(`jest --coverage ${args}`, {
+		env: { NODE_OPTIONS: '--experimental-vm-modules' },
+	});
 	executeCmd('open-cli coverage/lcov-report/index.html');
 }
 
@@ -373,12 +365,7 @@ function checkRelease() {
 	buildTypescript({ force: true });
 	lintNode();
 	lintPython();
-
-	// Tests fail sometimes due to OS/network stuff.
-	if (process.env.SKIP_TEST !== 'true') {
-		test();
-	}
-
+	test();
 	// Validate packaging (the `files` list in package.json) before the
 	// irreversible release steps (git push, GitHub release, npm publish).
 	publishDryRun();
@@ -419,8 +406,8 @@ function release({ args = '' } = {}) {
 	// Bump the version in package.json + package-lock.json.
 	executeCmd(`npm version ${version} --no-git-tag-version`);
 
-	// Also replace the version in the transpiled JS.
-	replacePythonVersion();
+	// Also replace the version in worker/setup.py.
+	replacePythonVersion({ version });
 
 	// Commit the bump, tag it, and push both. The pushed tag triggers
 	// `mediasoup-client-aiortc-npm-publish` workflow, which checks, creates the
@@ -456,7 +443,7 @@ function checkGitClean() {
 	}
 }
 
-function executeCmd(command, { cwd, exitOnError = true } = {}) {
+function executeCmd(command, { cwd, env = {}, exitOnError = true } = {}) {
 	logInfo(
 		`executeCmd(): ${command} [exitOnError:${exitOnError}${cwd ? `, cwd:${cwd}` : ''}]`
 	);
@@ -465,6 +452,7 @@ function executeCmd(command, { cwd, exitOnError = true } = {}) {
 		execSync(command, {
 			cwd,
 			stdio: ['ignore', process.stdout, process.stderr],
+			env: { ...process.env, ...env },
 		});
 
 		return true;
@@ -481,28 +469,6 @@ function executeCmd(command, { cwd, exitOnError = true } = {}) {
 	}
 }
 
-function executeInteractiveCmd(command, { cwd, exitOnError = true } = {}) {
-	logInfo(
-		`executeInteractiveCmd(): ${command} [exitOnError:${exitOnError}${cwd ? `, cwd:${cwd}` : ''}]`
-	);
-
-	try {
-		execSync(command, { cwd, stdio: 'inherit', env: process.env });
-
-		return true;
-	} catch (error) {
-		if (exitOnError) {
-			logError(`executeInteractiveCmd() failed, exiting: ${error}`);
-
-			exitWithError();
-		} else {
-			logInfo(`executeInteractiveCmd() failed, ignoring: ${error}`);
-
-			return false;
-		}
-	}
-}
-
 function logInfo(...args) {
 	// eslint-disable-next-line no-console
 	console.log(`npm-scripts.mjs \x1b[36m[INFO] [${task}]\x1b[0m`, ...args);
@@ -511,7 +477,7 @@ function logInfo(...args) {
 // eslint-disable-next-line no-unused-vars
 function logWarn(...args) {
 	// eslint-disable-next-line no-console
-	console.warn(`npm-scripts.mjs \x1b[33m[WARN] [${task}]\x1b\0m`, ...args);
+	console.warn(`npm-scripts.mjs \x1b[33m[WARN] [${task}]\x1b[0m`, ...args);
 }
 
 function logError(...args) {

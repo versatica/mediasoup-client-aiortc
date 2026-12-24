@@ -1,9 +1,9 @@
 import type { Duplex } from 'node:stream';
 // @ts-expect-error --- netstring doesn't have types.
 import * as netstring from 'netstring';
-import { Logger } from './Logger';
-import { EnhancedEventEmitter } from './enhancedEvents';
-import { InvalidStateError } from './errors';
+import { Logger } from './Logger.js';
+import { EnhancedEventEmitter } from './enhancedEvents.js';
+import { InvalidStateError } from './errors.js';
 
 // netstring length for a 4194304 bytes payload.
 const NS_MESSAGE_MAX_LEN = 4194313;
@@ -116,7 +116,7 @@ export class Channel extends EnhancedEventEmitter {
 		);
 	}
 
-	override close(): void {
+	close(): void {
 		if (this.#closed) {
 			return;
 		}
@@ -140,9 +140,6 @@ export class Channel extends EnhancedEventEmitter {
 		try {
 			this.#socket.destroy();
 		} catch (error) {}
-
-		// Invoke close() in EnhancedEventEmitter classes.
-		super.close();
 	}
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any

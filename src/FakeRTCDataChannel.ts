@@ -1,6 +1,6 @@
-import { Logger } from './Logger';
-import type { Channel } from './Channel';
-import { InvalidStateError } from './errors';
+import { Logger } from './Logger.js';
+import type { Channel } from './Channel.js';
+import { InvalidStateError } from './errors.js';
 
 const logger = new Logger('FakeRTCDataChannel');
 
@@ -335,7 +335,7 @@ export class FakeRTCDataChannel extends EventTarget implements RTCDataChannel {
 					}
 
 					case 'binary': {
-						const buffer = Buffer.from(data, 'utf-8');
+						const buffer = Buffer.from(data, 'base64');
 						const arrayBuffer = new ArrayBuffer(buffer.length);
 						const view = new Uint8Array(arrayBuffer);
 
